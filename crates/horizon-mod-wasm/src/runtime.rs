@@ -252,6 +252,15 @@ pub(crate) fn test_engine() -> Engine {
 pub(crate) fn engine_config() -> wasmtime::Config {
     let mut config = wasmtime::Config::new();
     without_threads(&mut config);
+    // iOS forbids runtime executable code generation (W^X / JIT) on physical
+    // devices; target Pulley bytecode (already compiled into wasmtime).
+    #[cfg(target_os = "ios")]
+    {
+        config
+            .target("pulley64")
+            .expect("wasmtime pulley64 target is enabled");
+        config.signals_based_traps(false);
+    }
     config.epoch_interruption(ENGINE_CONFIG.1);
     config.max_wasm_stack(horizon_guest_stack::GUEST_STACK_BYTES);
     // Wasmtime validates this bound even for synchronous engines. No async
