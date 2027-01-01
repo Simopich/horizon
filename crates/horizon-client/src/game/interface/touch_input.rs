@@ -14,7 +14,9 @@
 //! Over the inventory (survival's, a container's, creative's) two buttons sit in the top right
 //! corner: one closes it, as Escape does, and one brings up the keyboard, whose keys then act as a
 //! hardware keyboard's (a search box, JEI's R and U, the hotbar's numbers). The keyboard goes
-//! away with the inventory.
+//! away with the inventory. While Options -> Controls is waiting for a key to bind, a top row
+//! of buttons offers Shift, Ctrl, Alt, Tab, Esc (unbind), and Keys (software keyboard) so mod
+//! and modifier-only hotkeys can be rebound on iPhone without a hardware keyboard.
 //!
 //! State lives in a thread-local (the game runs on the main thread) so the upstream `Game`
 //! struct stays untouched.
@@ -62,6 +64,8 @@ enum Role {
     Button(Control),
     /// A finger on one of the inventory's buttons; it acts when lifted over it.
     MenuButton(MenuButton),
+    /// A finger on a keybind helper chip while Options is waiting for a key.
+    BindButton(BindButton),
     /// Swallowed (a hotbar tap, a second pointer finger).
     Ignored,
 }
@@ -116,6 +120,78 @@ impl MenuButton {
 
     fn at(at: [f32; 2], size: [f32; 2]) -> Option<MenuButton> {
         MenuButton::ALL.into_iter().find(|b| {
+            let (c, r) = b.place(size);
+            (at[0] - c[0]).hypot(at[1] - c[1]) <= r * 1.15
+        })
+    }
+}
+
+/// Quick key buttons shown along the top edge while Options -> Controls is
+/// waiting for a key press to bind (lets players bind modifier-only mod
+/// hotkeys such as `Shift` or unbind without a hardware keyboard).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BindButton {
+    Shift,
+    Ctrl,
+    Alt,
+    Tab,
+    Esc,
+    Keyboard,
+}
+
+impl BindButton {
+    const ALL: [BindButton; 6] = [
+        BindButton::Shift,
+        BindButton::Ctrl,
+        BindButton::Alt,
+        BindButton::Tab,
+        BindButton::Esc,
+        BindButton::Keyboard,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            BindButton::Shift => "Shift",
+            BindButton::Ctrl => "Ctrl",
+            BindButton::Alt => "Alt",
+            BindButton::Tab => "Tab",
+            BindButton::Esc => "Esc",
+            BindButton::Keyboard => "Keys",
+        }
+    }
+
+    fn key_code(self) -> Option<winit::keyboard::KeyCode> {
+        use winit::keyboard::KeyCode;
+        Some(match self {
+            BindButton::Shift => KeyCode::ShiftLeft,
+            BindButton::Ctrl => KeyCode::ControlLeft,
+            BindButton::Alt => KeyCode::AltLeft,
+            BindButton::Tab => KeyCode::Tab,
+            BindButton::Esc => KeyCode::Escape,
+            BindButton::Keyboard => return None,
+        })
+    }
+
+    /// Its centre and radius on a `size` screen (pixels): centred along the top
+    /// edge, below the Dynamic Island in portrait.
+    fn place(self, size: [f32; 2]) -> ([f32; 2], f32) {
+        let radius = size[0].min(size[1]) * 0.055;
+        let gap = radius * 0.4;
+        let top = if size[1] > size[0] {
+            size[1] * 0.085
+        } else {
+            gap
+        };
+        let count = BindButton::ALL.len() as f32;
+        let stride = 2.0 * radius + gap;
+        let total_w = count * 2.0 * radius + (count - 1.0) * gap;
+        let start_x = (size[0] - total_w) / 2.0 + radius;
+        let index = BindButton::ALL.iter().position(|b| *b == self).unwrap_or(0) as f32;
+        ([start_x + index * stride, top + radius], radius)
+    }
+
+    fn at(at: [f32; 2], size: [f32; 2]) -> Option<BindButton> {
+        BindButton::ALL.into_iter().find(|b| {
             let (c, r) = b.place(size);
             (at[0] - c[0]).hypot(at[1] - c[1]) <= r * 1.15
         })
@@ -195,6 +271,11 @@ impl Game<'_> {
         self.settings.controller.toggle_sneak || self.settings.toggle_crouch
     }
 
+    /// Options -> Controls is waiting for a key press to bind.
+    fn touch_bind_buttons(&self) -> bool {
+        self.screen == Screen::Options && self.options_waiting_for_key() && !self.pad.in_use
+    }
+
     /// The inventory is open (survival's, a container's or creative's), with nothing over it:
     /// its Close and Keyboard buttons show.
     fn touch_menu_buttons(&self) -> bool {
@@ -230,6 +311,28 @@ impl Game<'_> {
                 }
             }
             MenuButton::Keyboard => {
+                if let Some(window) = &self.window {
+                    window.set_ime_allowed(true);
+                    with(|s| s.keyboard_shown = true);
+                }
+            }
+        }
+    }
+
+    fn touch_bind_button(&mut self, button: BindButton) {
+        match button.key_code() {
+            Some(key) => {
+                if let Err(e) = self.options_key(key, None) {
+                    log::warn!("Horizon: touch bind press: {e}");
+                }
+                // Modifier-only mod keybinds (MOD_KEY) finish binding on release.
+                self.ui.options.modifiers = self.modifiers().bits;
+                let events = self.ui.options.key_released(&mut self.settings, key);
+                if let Err(e) = self.handle_option_events(events) {
+                    log::warn!("Horizon: touch bind release: {e}");
+                }
+            }
+            None => {
                 if let Some(window) = &self.window {
                     window.set_ime_allowed(true);
                     with(|s| s.keyboard_shown = true);
@@ -451,7 +554,11 @@ impl Game<'_> {
             window.set_ime_allowed(true);
         }
         let role = if !self.touch_playing() {
-            if self.touch_menu_buttons()
+            if self.touch_bind_buttons()
+                && let Some(button) = BindButton::at(at, size)
+            {
+                Role::BindButton(button)
+            } else if self.touch_menu_buttons()
                 && let Some(button) = MenuButton::at(at, size)
             {
                 Role::MenuButton(button)
@@ -601,7 +708,11 @@ impl Game<'_> {
                     self.look_turn(f64::from(turn[0] / 0.15), f64::from(turn[1] / 0.15));
                 }
             }
-            Role::Joystick { .. } | Role::Button(_) | Role::MenuButton(_) | Role::Ignored => {}
+            Role::Joystick { .. }
+            | Role::Button(_)
+            | Role::MenuButton(_)
+            | Role::BindButton(_)
+            | Role::Ignored => {}
         }
     }
 
@@ -648,6 +759,15 @@ impl Game<'_> {
                     && MenuButton::at(at, size) == Some(button)
                 {
                     self.touch_menu_button(button);
+                }
+            }
+            Role::BindButton(button) => {
+                if ended
+                    && self.touch_bind_buttons()
+                    && let Some(size) = self.touch_surface()
+                    && BindButton::at(at, size) == Some(button)
+                {
+                    self.touch_bind_button(button);
                 }
             }
             Role::Button(Control::Sneak) => {}
@@ -723,13 +843,18 @@ impl Game<'_> {
     /// The touch controls over the HUD, in play, once a finger has touched the screen; over the
     /// inventory, its Close and Keyboard buttons.
     pub(super) fn draw_touch_over_hud(&self, batch: &mut HudBatch) {
-        // The keyboard the button brought up goes with the inventory, unless a text box wants it.
+        // The keyboard the button brought up goes with the inventory/keybind prompt, unless a text box wants it.
         if !self.touch_menu_buttons()
+            && !self.touch_bind_buttons()
             && !self.ime_allowed
             && with(|s| std::mem::take(&mut s.keyboard_shown))
             && let Some(window) = &self.window
         {
             window.set_ime_allowed(false);
+        }
+        if self.touch_bind_buttons() && with(|s| s.seen) {
+            self.draw_touch_bind_buttons(batch);
+            return;
         }
         if self.touch_menu_buttons() && with(|s| s.seen) {
             self.draw_touch_menu_buttons(batch);
@@ -814,6 +939,46 @@ impl Game<'_> {
 }
 
 impl Game<'_> {
+    /// Top-row keybind helper buttons shown while Options -> Controls is waiting for a key.
+    fn draw_touch_bind_buttons(&self, batch: &mut HudBatch) {
+        let Some(size) = self.touch_surface() else {
+            return;
+        };
+        let atlas = &self.gui.atlas;
+        let k = batch.width / size[0];
+        let held: Vec<BindButton> = with(|s| {
+            s.fingers
+                .iter()
+                .filter_map(|f| match f.1 {
+                    Role::BindButton(b) => Some(b),
+                    _ => None,
+                })
+                .collect()
+        });
+        for button in BindButton::ALL {
+            let (centre, radius) = button.place(size);
+            let (c, r) = ([centre[0] * k, centre[1] * k], radius * k);
+            let fill = if held.contains(&button) {
+                0xE0_60_60_60
+            } else {
+                0xB0_20_20_20
+            };
+            batch.fill_disc(atlas, c, r, fill);
+            let label = button.label();
+            let tw = HudBatch::text_width(atlas, label);
+            let scale = (r * 1.6 / tw).min(1.0);
+            batch.text_styled_scaled(
+                atlas,
+                &horizon_client::text::Text::literal(label),
+                c[0] - tw * scale / 2.0,
+                c[1] - 4.0 * scale,
+                0xF0_FF_FF_FF,
+                true,
+                scale,
+            );
+        }
+    }
+
     /// The inventory's Close (an X) and Keyboard (a little keyboard) buttons.
     fn draw_touch_menu_buttons(&self, batch: &mut HudBatch) {
         let Some(size) = self.touch_surface() else {
