@@ -79,11 +79,28 @@ impl super::mods::ModsState {
     }
 
     pub(super) fn condition_root_needs_reload(&self) -> bool {
-        self.load_condition_candidate.as_ref().is_some_and(|view| {
-            view.has_registered() || self.root_feature_flags.as_ref() != view.feature_flags()
-        }) && (!self.selected.is_empty()
-            || !self.dev.is_empty()
-            || !self.native.packages().is_empty())
+        // On iOS, rebuilding the mod-content overlay (which parses
+        // gameplay-facts.json into a >1 GiB Value tree) while the game and
+        // 49 WASM mods are already live exceeds the ~3.3 GiB Jetsam limit.
+        // Skip the redundant world-open rebuild when the enabled mod inventory
+        // matches and no non-vanilla feature flag change occurred.
+        #[cfg(target_os = "ios")]
+        {
+            self.load_condition_candidate.as_ref().is_some_and(|view| {
+                self.root_feature_flags.is_some()
+                    && self.root_feature_flags.as_ref() != view.feature_flags()
+            }) && (!self.selected.is_empty()
+                || !self.dev.is_empty()
+                || !self.native.packages().is_empty())
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            self.load_condition_candidate.as_ref().is_some_and(|view| {
+                view.has_registered() || self.root_feature_flags.as_ref() != view.feature_flags()
+            }) && (!self.selected.is_empty()
+                || !self.dev.is_empty()
+                || !self.native.packages().is_empty())
+        }
     }
 
     pub(super) fn candidate_feature_flags(&self) -> Option<Arc<[String]>> {
