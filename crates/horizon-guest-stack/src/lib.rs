@@ -2,7 +2,7 @@
 
 #[path = "guest_stack_constants.rs"]
 mod constants;
-pub use constants::{GUEST_STACK_BYTES, HOST_HEADROOM};
+pub use constants::{GUEST_STACK_BYTES, HOST_HEADROOM, SERVER_STACK_BYTES};
 
 /// Spawn guarantees the reservation even on platforms without a stack-size query.
 pub fn builder() -> std::thread::Builder {

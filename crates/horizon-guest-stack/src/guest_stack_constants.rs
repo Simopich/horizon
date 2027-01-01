@@ -4,8 +4,13 @@
 pub const GUEST_STACK_BYTES: usize = 128 * 1024 * 1024;
 /// On iOS, WASM mods run under Pulley64 with a heap-allocated 2 MiB stack
 /// rather than native frames on the OS thread stack; reserving 136 MiB per
-/// worker/server thread exhausts thread stack limits with EAGAIN (os error 35).
+/// worker thread exhausts thread stack limits with EAGAIN (os error 35).
 #[cfg(target_os = "ios")]
 pub const GUEST_STACK_BYTES: usize = 2 * 1024 * 1024;
+/// Stack budget for the single integrated/dedicated server thread and
+/// datapack `MAX_FUNCTION_DEPTH`, which still uses native Rust recursion
+/// (300-step countdowns and deeper vanilla datapacks require >2 MiB).
+#[allow(dead_code)] // `packaging/executable_link.rs` includes this file for GUEST_STACK_BYTES only.
+pub const SERVER_STACK_BYTES: usize = 128 * 1024 * 1024;
 /// Room for Rust host frames below the guest and synchronous host imports above it.
 pub const HOST_HEADROOM: usize = 8 * 1024 * 1024;
