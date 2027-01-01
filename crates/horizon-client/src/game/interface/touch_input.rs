@@ -205,16 +205,14 @@ impl Game<'_> {
     /// pressing and dragging. Excluded on screens where vertical drags move items,
     /// widgets, or 2D canvases.
     fn touch_single_finger_scroll(&self) -> bool {
-        self.title.is_some()
-            || !matches!(
-                self.screen,
-                Screen::Inventory
-                    | Screen::Creative
-                    | Screen::Advancements
-                    | Screen::HudEditor
-                    | Screen::TouchEditor
-                    | Screen::Mod
-            )
+        !matches!(
+            self.screen,
+            Screen::Inventory
+                | Screen::Creative
+                | Screen::Advancements
+                | Screen::HudEditor
+                | Screen::Mod
+        )
     }
 
     /// The inventory is open (survival's, a container's or creative's), with nothing over it:
@@ -373,6 +371,9 @@ impl Game<'_> {
             return;
         };
         self.touch_pointer(event_loop, at, None);
+        // Mark touch wheel events as scroll-only so cycle buttons (Create World,
+        // World Options, dialogs) don't step through values during a swipe.
+        self.pad.menu.step_scroll = true;
         self.handle_window_event(
             event_loop,
             id,
@@ -386,6 +387,7 @@ impl Game<'_> {
             },
             input_trace::InputOrigin::User,
         );
+        self.pad.menu.step_scroll = false;
     }
 
     /// The scrolling fingers' midpoint.
@@ -607,6 +609,10 @@ impl Game<'_> {
             }
             Role::Pointer { pressed: true, .. } => self.touch_pointer(event_loop, at, None),
             Role::SingleScroll { anchor, last_y } => {
+                if self.touch_playing() {
+                    with(|s| s.fingers.retain(|f| f.0 != id));
+                    return;
+                }
                 let dy = at[1] - last_y;
                 with(|s| {
                     if let Some(f) = s.fingers.iter_mut().find(|f| f.0 == id) {
