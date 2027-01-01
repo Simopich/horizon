@@ -254,12 +254,18 @@ pub(crate) fn engine_config() -> wasmtime::Config {
     without_threads(&mut config);
     // iOS forbids runtime executable code generation (W^X / JIT) on physical
     // devices; target Pulley bytecode (already compiled into wasmtime).
+    // Physical iOS also rejects Wasmtime's default 4 GiB virtual memory
+    // reservation per linear memory with ENOMEM (os error 12).
     #[cfg(target_os = "ios")]
     {
         config
             .target("pulley64")
             .expect("wasmtime pulley64 target is enabled");
         config.signals_based_traps(false);
+        config.memory_reservation(0);
+        config.memory_guard_size(0);
+        config.memory_reservation_for_growth(1 << 20);
+        config.memory_may_move(true);
     }
     config.epoch_interruption(ENGINE_CONFIG.1);
     config.max_wasm_stack(horizon_guest_stack::GUEST_STACK_BYTES);
