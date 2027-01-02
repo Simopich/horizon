@@ -149,14 +149,14 @@ impl BindButton {
         BindButton::Keyboard,
     ];
 
-    fn label(self) -> &'static str {
+    fn label(self) -> std::borrow::Cow<'static, str> {
         match self {
-            BindButton::Shift => "Shift",
-            BindButton::Ctrl => "Ctrl",
-            BindButton::Alt => "Alt",
-            BindButton::Tab => "Tab",
-            BindButton::Esc => "Esc",
-            BindButton::Keyboard => "Keys",
+            BindButton::Shift => "Shift".into(),
+            BindButton::Ctrl => "Ctrl".into(),
+            BindButton::Alt => "Alt".into(),
+            BindButton::Tab => "Tab".into(),
+            BindButton::Esc => "Esc".into(),
+            BindButton::Keyboard => horizon_client::lang::get("horizon.touch.keys").into(),
         }
     }
 
@@ -965,7 +965,7 @@ impl Game<'_> {
             };
             batch.fill_disc(atlas, c, r, fill);
             let label = button.label();
-            let tw = HudBatch::text_width(atlas, label);
+            let tw = HudBatch::text_width(atlas, &label);
             let scale = (r * 1.6 / tw).min(1.0);
             batch.text_styled_scaled(
                 atlas,
