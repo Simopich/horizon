@@ -31,9 +31,9 @@ fn load_anticheat() -> horizon_anticheat::Config {
 
 /// `server.toml`'s `[chat_filter]`, through the word list the executable installed
 /// (`horizon_server_files::chat_guard`): none without one. Only `text_allowed` asks it.
-fn load_chat_filter() -> Option<Box<dyn horizon_server_files::chat_guard::ChatGuard>> {
+fn load_chat_filter() -> Option<horizon_server_files::chat_guard::WordList> {
     let text = std::fs::read_to_string("server.toml").unwrap_or_default();
-    let loaded = horizon_server_files::chat_guard::load(&text, std::path::Path::new("."));
+    let loaded = horizon_server_files::chat_guard::load_words(&text, std::path::Path::new("."));
     // Its "Chat filter on" line would say chat is filtered: only problems are told
     // (`chat_filter_warning` says what the list still does).
     for (level, line) in loaded.log.iter().filter(|(level, _)| *level != "INFO") {
@@ -736,6 +736,7 @@ pub(super) fn preflight(options: &mut Options) -> Result<bool> {
     }
     let level_name = world.unwrap_or_else(|| props.level_name.clone());
     let force_upgrade = ForceUpgrade::requested(force, erase_cache, recreate_region_files);
+    horizon_threads::keep_pages_briefly();
     SETUP
         .get_or_init(|| Mutex::new(None))
         .lock()

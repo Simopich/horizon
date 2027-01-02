@@ -650,6 +650,51 @@ fn refused_mob_passenger_stays_behind() {
     });
 }
 
+/// A mod hears of each one once, also when a projectile asked in its flight.
+#[test]
+#[ignore = "daily"]
+fn a_ridden_item_or_projectile_travels_without_the_player_a_mod_refuses() {
+    use horizon_client::projectiles::{Projectile, ProjectileKind};
+    with_gate(|game, spare, heard| {
+        let (at, entry) = (Vec3::new(0.5, 64.0, 0.5), BlockPos::new(0, 64, 0));
+        for (kind, rider, refused) in [
+            ("item", 12, true),
+            ("item", 12, false),
+            ("snowball", 13, false),
+        ] {
+            let label = format!("{kind}, refused: {refused}");
+            let id = if kind == "item" {
+                let stone = horizon_client::items::ItemStack::new("minecraft:stone", 1);
+                game.spawn_item(stone, [at.x, at.y, at.z], [0.0; 3], 0);
+                game.dropped.iter().last().unwrap().id
+            } else {
+                game.next_entity += 1;
+                let mut ball = Projectile::new(ProjectileKind::Snowball, at, None);
+                ball.id = game.next_entity;
+                game.creatures.projectiles.push(ball);
+                game.next_entity
+            };
+            (game.lan.as_mut().unwrap().hub).update_guest(rider, |g| g.vehicle = Some(id));
+            spare.store(if refused { rider } else { 0 }, Ordering::Relaxed);
+            heard.lock().unwrap().clear();
+            let waiting = game.portals.arrivals.len();
+            if kind == "snowball" {
+                let plan = game.entity_plan(entry, at, 0.25, 0.25, false);
+                assert!(game.may_leave_by(id, (entry, plan)), "{label}");
+            }
+            game.leave_through_portal(id, entry);
+            game.carry_riders_through_portals();
+            let asked: Vec<_> = heard.lock().unwrap().iter().map(|e| e.0).collect();
+            assert_eq!(asked, [id, rider], "{label}");
+            assert_eq!(game.portals.arrivals.len(), waiting + 1, "{label}");
+            assert!(game.level_entity(id as i32).is_none(), "{label}");
+            let guest = game.lan.as_ref().unwrap().hub.guest(rider).unwrap();
+            assert_eq!(guest.vehicle, None, "{label}");
+            assert_eq!(game.on_server_trip(rider), !refused, "{label}");
+        }
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn passenger_callbacks_cannot_revisit_ancestors_or_discarded_siblings() {
@@ -1100,4 +1145,33 @@ fn end_portal_falling_block_respects_disable_gravity_block_duplication() {
             assert!(game.dropped.is_empty());
         }
     }
+}
+
+/// `Entity.adjustSpawnLocation`: out of the End an entity lands on the spawn column's
+/// MOTION_BLOCKING_NO_LEAVES top, which counts chests, slabs and hoppers but no leaves.
+#[test]
+#[ignore = "daily"]
+fn an_entity_leaving_the_end_lands_on_top_of_the_block_at_spawn() {
+    crate::game::native_entity_refs::tests::with_game(|game| {
+        let chunk = horizon_client::chunk::Chunk::empty(0, 0);
+        game.world.chunks.insert((0, 0), Arc::new(chunk));
+        for (x, top, height) in [
+            (1, "minecraft:chest", 65),
+            (2, "minecraft:hopper", 65),
+            (3, "minecraft:smooth_stone_slab", 65),
+            (4, "minecraft:water", 65),
+            (5, "minecraft:oak_leaves", 64),
+            (6, "minecraft:cobweb", 64),
+        ] {
+            for (y, name) in [(63, "minecraft:stone"), (64, top)] {
+                let state = game.pack.assets.registry.default_state(name).unwrap();
+                game.world.set(x, y, 8, state).unwrap();
+            }
+            let spawn = BlockPos::new(x, 64, 8);
+            let plan = Plan::end_portal(Dim::End, Dim::Overworld, spawn, 0.25, 0.25);
+            let at = game.end_portal_exit(&plan);
+            let wanted = Vec3::new(f64::from(x) + 0.5, f64::from(height), 8.5);
+            assert_eq!(at, wanted, "{top}");
+        }
+    });
 }

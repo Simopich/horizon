@@ -305,6 +305,9 @@ impl Game<'_> {
         t: super::commands::Target,
         predicate: &Value,
     ) -> EntityView {
+        if let Some(view) = self.in_other_level(t, |g| g.command_entity_view(t, predicate)) {
+            return view;
+        }
         let mut view = self.entity_view_asked(t, predicate);
         if adv::nbt_asked_in(predicate) {
             view.nbt = self.command_target_nbt(t);
@@ -471,8 +474,8 @@ impl Game<'_> {
                     Some(Box::new(self.object_entity(Target::Cart(cart.id))))
                 })
                 .or_else(|| {
-                    let cushion = self.cushions.iter().find(|c| c.id == id)?;
-                    Some(Box::new(self.object_entity(Target::Cushion(cushion.id))))
+                    let target = self.level_entity(id as i32)?;
+                    Some(Box::new(self.unmounted_view_of(target, true)))
                 })
         });
         let slots = slots_asked.then(|| {
@@ -659,7 +662,7 @@ impl Game<'_> {
         }
     }
     /// `nbt`'s compound for an entity predicate, made only while a criterion
-    /// may test `nbt`.
+    /// or a loot table may test `nbt`.
     pub(in crate::game) fn predicate_nbt(
         &mut self,
         nbt: impl FnOnce(&mut Self) -> Option<horizon_core::nbt::Tag>,
@@ -667,7 +670,7 @@ impl Game<'_> {
         // The tree decides whether any criterion tests `nbt`: load it first,
         // or the first hit after joining finds it empty and skips the compound.
         self.load_advancements();
-        if self.adv.tree.tests_nbt() {
+        if self.adv.tree.tests_nbt() || self.loot_reads_nbt() {
             nbt(self)
         } else {
             None

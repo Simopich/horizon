@@ -2012,7 +2012,7 @@ fn saved_scattered_starts_reload_chests_traps_and_continue_placement() {
     }
 }
 
-fn chunk_assets() -> Option<(crate::assets::Assets, Biomes)> {
+pub(super) fn chunk_assets() -> Option<(crate::assets::Assets, Biomes)> {
     let root = PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES")?);
     let assets = crate::assets::Assets::load(&root).expect("assets");
     let biomes = Biomes::load(&horizon_assets::resource_source::ResourceRoot::directory(
@@ -4594,6 +4594,7 @@ fn a_mods_fluid_ticks_are_saved_by_name() {
         id: "savetest:oil".into(),
         flowing_id: "savetest:flowing_oil".into(),
         bucket: None,
+        entities: None,
         rules: ModFluidRules {
             tick_delay: 5,
             drop_off: 1,

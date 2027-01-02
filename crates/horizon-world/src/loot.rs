@@ -471,6 +471,8 @@ pub struct LootData {
     smelting: Vec<(Value, String, i32)>,
     /// NeoForge global loot modifiers, in the order they apply.
     global_loot_modifiers: GlobalLootModifiers,
+    /// [`Self::reads_entity_nbt`], found on first use.
+    reads_entity_nbt: std::sync::OnceLock<bool>,
 }
 
 /// An entity a loot context names (`this`, `attacker`, `direct_attacker`,
@@ -520,10 +522,12 @@ pub struct LootEntity {
     /// `Nameable.getCustomName` as the `custom_name` component's tag
     /// (`CopyNameFunction`'s source). None without a custom name.
     pub custom_name: Option<Tag>,
-    /// The entity saved without its id (`Entity.saveWithoutId`, the entity
-    /// source of `CopyCustomDataFunction`'s context NBT provider), when the
-    /// capture site held one. None where it did not: that source then
-    /// yields nothing, as vanilla's absent parameter does.
+    /// The entity saved without its id (`NbtPredicate.getEntityTagToCompare`,
+    /// what a `nbt` predicate and `CopyCustomDataFunction`'s context NBT
+    /// provider read), when the capture site held one
+    /// ([`LootData::reads_entity_nbt`]). None where it did not: the predicate
+    /// then fails and the source yields nothing, as vanilla's absent
+    /// parameter does.
     pub nbt: Option<Tag>,
     /// A player's `ResolvableProfile` in its saved form (`name`, `id`,
     /// `properties`), for `FillPlayerHeadFunction`. Only a player carries one.
@@ -531,6 +535,19 @@ pub struct LootEntity {
     /// The entity's score in each objective that has one
     /// (`Scoreboard.getPlayerScoreInfo`), for `EntityHasScoreCondition`.
     pub scores: BTreeMap<String, i32>,
+    /// `LivingEntity.getActiveEffectsMap`, for `MobEffectsPredicate`.
+    pub effects: Vec<LootEffect>,
+}
+/// An active `MobEffectInstance`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LootEffect {
+    /// Effect id (`minecraft:oozing`).
+    pub id: String,
+    pub amplifier: i32,
+    /// -1 when infinite.
+    pub duration: i32,
+    pub ambient: bool,
+    pub visible: bool,
 }
 impl LootEntity {
     pub fn new(kind: &str) -> Self {
@@ -825,10 +842,38 @@ pub fn shared_tables(root: &Path, overlay: &PackOverlay) -> io::Result<Arc<LootT
     if let Some(tables) = held(&mut LOADED.lock().unwrap_or_else(|e| e.into_inner())) {
         return Ok(tables);
     }
-    let mut tables = HashMap::new();
-    load_kind(&root.join("data"), "loot_table", &mut tables, overlay)?;
-    overlay_map(overlay, "loot_table", &mut tables);
-    let tables: LootTables = tables.into_iter().collect();
+    let mut tables: HashMap<String, LazyJson> = HashMap::new();
+    let data_dir = root.join("data");
+    for ns in crate::json_folder::namespaces(&data_dir) {
+        let dir = data_dir.join(&ns).join("loot_table");
+        let Ok(folder) = crate::json_folder::read(&dir) else {
+            continue;
+        };
+        for file in folder
+            .files
+            .iter()
+            .filter(|file| !overlay.hides(&ns, &format!("loot_table/{}.json", file.name)))
+        {
+            let bytes = file.bytes()?;
+            let text = std::str::from_utf8(bytes)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            let id = format!("{ns}:{}", file.name);
+            tables.insert(id, LazyJson::from_json_str(text)?);
+        }
+    }
+    for (id, files) in overlay.kind("loot_table") {
+        let Ok(value) = serde_json::from_slice::<Value>(PackOverlay::top(files)) else {
+            continue;
+        };
+        tables.insert(id.to_owned(), LazyJson::new(&value));
+    }
+    // Evaluate conditions only on the effective winning table, matching `overlay_map`.
+    tables.retain(|id, lazy| {
+        // Escaped keys can spell a condition without the literal substring.
+        (!lazy.json().contains("conditions") && !lazy.json().contains('\\'))
+            || overlay.conditions.allows_id(&lazy.read(), "loot_table", id)
+    });
+    let tables = LootTables(tables);
     let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
     // Another thread may have loaded the same tables meanwhile: keep one.
     if let Some(tables) = held(&mut loaded) {
@@ -1007,6 +1052,7 @@ impl LootData {
             damage_types,
             smelting,
             global_loot_modifiers,
+            reads_entity_nbt: Default::default(),
         };
         binding.snapshot(&mut loaded)?;
         loaded.qualify_enchantments();
@@ -1042,7 +1088,36 @@ impl LootData {
                 })
                 .collect::<io::Result<LootTables>>()?,
         );
+        self.reads_entity_nbt = Default::default();
         Ok(())
+    }
+    /// Whether any loaded table, modifier, predicate or enchantment may read an
+    /// entity's saved data, as no vanilla one does: only then is
+    /// [`LootEntity::nbt`] worth making. The text is searched, nothing is read.
+    pub fn reads_entity_nbt(&self) -> bool {
+        *self.reads_entity_nbt.get_or_init(|| {
+            let reads = |json: &str| {
+                [
+                    "minecraft:nbt\"",
+                    "\":nbt\"",
+                    "\"nbt\"",
+                    "copy_custom_data\"",
+                ]
+                .iter()
+                .any(|name| json.contains(name))
+            };
+            let any = |mut values: Box<dyn Iterator<Item = &Value> + '_>| {
+                values.any(|value| reads(&value.to_string()))
+            };
+            self.tables.0.values().any(|table| reads(table.json()))
+                || any(Box::new(self.modifiers.values()))
+                || any(Box::new(self.predicates.values()))
+                || any(Box::new(self.enchantments.iter().map(|e| &e.effects)))
+                || any(Box::new(
+                    (self.global_loot_modifiers.entries().iter())
+                        .filter_map(|modifier| modifier.condition.as_ref()),
+                ))
+        })
     }
 
     pub fn has_table(&self, table: &str) -> bool {
@@ -1440,6 +1515,9 @@ mod entity_scores_tests;
 #[cfg(test)]
 #[path = "loot/tests/entity_place_tests.rs"]
 mod entity_place_tests;
+#[cfg(test)]
+#[path = "loot/tests/entity_state_tests.rs"]
+mod entity_state_tests;
 #[cfg(test)]
 #[path = "loot/tests/slots_predicate_tests.rs"]
 mod slots_predicate_tests;

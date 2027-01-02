@@ -313,7 +313,13 @@ pub fn after_hurt(m: &mut Mob, source: &Damage, attack: &Attack) {
     let potion = source.kind == super::DamageKind::IndirectMagic
         && source.direct
         && (attack.direct.is_none() || attack.projectile_is_potion);
-    if !dodges(m, source) && !potion {
+    // A water splash reaches here only past isInvulnerableTo. Even a hurt
+    // cooldown that absorbs the hit still leaves repeatedlyTryToTeleport.
+    if potion && attack.direct.is_none() && attack.projectile_is_potion {
+        if m.alive() && !m.extra.passenger {
+            m.extra.counter2 = 64;
+        }
+    } else if !dodges(m, source) && !potion {
         teleport_chance(m, source);
     }
 }
@@ -851,6 +857,7 @@ mod tests {
             raid_at: false,
             custom_data: None,
             scores: Default::default(),
+            nbt: None,
         };
         let mut sequences = RandomSequences::default();
         let mut random = horizon_core::random::LegacyRandom::new(0);

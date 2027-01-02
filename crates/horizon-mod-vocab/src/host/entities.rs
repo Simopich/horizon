@@ -854,8 +854,8 @@ pub trait EntitiesBackendMut {
     /// Merges `nbt` into the entity's data and loads the entity from it, as
     /// `/data merge entity` does (`EntityDataAccessor.setData`): true when it
     /// changed. False for a player (vanilla refuses them too), a kind Horizon
-    /// cannot reload (only mobs, dropped items, armor stands and item
-    /// frames), data nested too deep, or data that changes nothing. API
+    /// cannot reload (natural leash knots, dragon parts and entities a mod adds),
+    /// data nested too deep, or data that changes nothing. API
     /// 386.
     #[access(WorldOnly)]
     fn entity_merge_nbt(&mut self, entity: EntityRef, nbt: Compound) -> bool;
@@ -1390,14 +1390,14 @@ pub trait EntitiesBackendMut {
     /// Side: server.
     /// Attempts to board a vehicle through the shared server mount path.
     ///
-    /// Players and mobs can ride a mob, boat, minecart or generic seat entity
-    /// (an armor stand, display, marker or interaction). General entities
+    /// Players and mobs can ride any entity but a player, a marker, an ominous
+    /// item spawner and the kinds that are never saved. General entities
     /// can ride a mob, boat, minecart or another general entity, stacked at
     /// most 16 riders deep (what a save can hold). Returns false for
     /// unsupported entity pairs, stale or held-out handles, a full stored
     /// vehicle, a cycle, or a canceled mount or dismount. Mob vehicle capacity
     /// follows its species; minecarts store one passenger and boats store one
-    /// mob and up to two passengers in total. Generic seats admit one passenger unless forced.
+    /// mob and up to two passengers in total. Other vehicles admit one passenger unless forced.
     /// `force` bypasses normal admission checks and can exceed the seat limit.
     /// Player boarding cooldown and the strider's
     /// eye-in-lava admission check are not represented by the game.

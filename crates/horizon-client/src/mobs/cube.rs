@@ -97,6 +97,8 @@ pub fn split_child(parent: &mut Mob, child: &mut Mob, index: u32) {
     if parent.species() == Species::SulfurCube {
         super::sulfur_cube::set_size(child, parent.extra.size / 2, true);
         super::finalize::set_baby(child, true);
+        // convertCommon: `Bucketable.setFromBucket(fromBucket())`.
+        child.extra.scratch[3] = parent.extra.scratch[3];
     } else {
         set_size(child, parent.extra.size / 2);
     }
@@ -692,6 +694,7 @@ mod golem_touch_tests {
                 sleep_timer: 0,
                 passenger: false,
                 riding_vehicle: None,
+                vehicle_attachment: 0.6,
                 vehicle: None,
             });
             let mut slime = Mob::new(

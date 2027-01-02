@@ -16,7 +16,7 @@ use super::{
 };
 pub(in crate::game) use cloud_water::write_cloud_data_fields;
 use horizon_assets::item_model::DisplayContext;
-use horizon_client::health::DamageLevel;
+use horizon_client::health::{DamageLevel, HurtSource};
 use horizon_client::join_seq::{JoinSeq, RestoreOrder};
 use horizon_client::lan::playerdata::ints_uuid;
 use horizon_client::{
@@ -39,7 +39,7 @@ use horizon_core::{
 };
 use mod_api::{EffectApplicable, EffectTickChange, EntityRef, LivingRef, PlayerFood};
 
-use self::cloud_tick::{admit, used};
+use self::cloud_tick::{admit, live_nbt, used};
 
 /// Per-cloud settings; natural lingering clouds keep their creation defaults.
 pub(super) struct CloudSettings {
@@ -396,6 +396,9 @@ include!("potions/thrown.rs");
 include!("potions/use_item.rs");
 
 #[cfg(test)]
+#[path = "potions/arrow_kill_effect_tests.rs"]
+mod arrow_kill_effect_tests;
+#[cfg(test)]
 #[path = "potions/depleted_absorption_tests.rs"]
 mod depleted_absorption_tests;
 #[cfg(test)]
@@ -423,6 +426,9 @@ mod potion_contents_tests;
 #[cfg(test)]
 #[path = "potions/potion_difficulty_tests.rs"]
 mod potion_difficulty_tests;
+#[cfg(test)]
+#[path = "potions/potion_knockback_tests.rs"]
+mod potion_knockback_tests;
 #[cfg(test)]
 #[path = "potions/spectator_potion_tests.rs"]
 mod spectator_potion_tests;

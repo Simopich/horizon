@@ -4,7 +4,12 @@
 //! the entity itself changes only that one.
 use super::{Dim, Game, Target, display_names::falling_block_name};
 use horizon_client::{
-    advancements::EntityView, entities::ArmorStand, entity_nbt, mobs::Mob, save, scoreboard,
+    advancements::EntityView,
+    entities::ArmorStand,
+    entity_nbt,
+    join_seq::{JoinSeq, Joined as _},
+    mobs::Mob,
+    save, scoreboard,
     text::Text,
 };
 use horizon_core::{
@@ -38,7 +43,7 @@ pub(in crate::game) struct LeftEntity {
     pub name: Text,
     /// The same without a CustomName.
     type_name: Text,
-    /// The UUID that the display name of a mob or the dragon carries.
+    /// The UUID that the display name carries.
     pub hover_uuid: Option<[i32; 4]>,
     pub position: [f64; 3],
     pub rotation: [f32; 2],
@@ -182,7 +187,7 @@ impl Game<'_> {
                 _ => false,
             };
             if tied {
-                c.remove(&"leash".into());
+                horizon_client::mobs::leash::remove_saved(c);
             }
         }
         Some(LeftEntity {
@@ -191,10 +196,7 @@ impl Game<'_> {
             kind: self.target_type_cow(t),
             name: self.target_bare_name(t),
             type_name: self.target_type_name(t),
-            hover_uuid: match t {
-                Target::Mob(id) | Target::Dragon(id) => self.persist.uuid_of(id),
-                _ => None,
-            },
+            hover_uuid: self.target_known_uuid(t),
             position,
             rotation: self.target_rotation(t),
             eye_height: self.target_eye_height(t),
@@ -345,13 +347,16 @@ impl Game<'_> {
     /// Puts `body` among the entities of the level in place, with what it wore. Returns what it
     /// wears now, for [`Self::take_body`].
     fn lend_body(&mut self, body: Body) -> Equipment {
+        // `JoinList::push` gives it a new join number, so the list stays sorted.
         match body {
             Body::Mob(mut mob, worn) => {
+                mob.set_join_seq(JoinSeq::UNJOINED);
                 let bare = std::mem::replace(&mut mob.extra.equipment, worn);
                 self.mobs.push(mob);
                 bare
             }
-            Body::Stand(stand) => {
+            Body::Stand(mut stand) => {
+                stand.set_join_seq(JoinSeq::UNJOINED);
                 self.armor_stands.push(stand);
                 Equipment::default()
             }

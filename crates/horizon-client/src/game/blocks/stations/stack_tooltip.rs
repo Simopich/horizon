@@ -129,7 +129,8 @@ impl Game<'_> {
         let e: &Enchantments = self.active_enchantment_definitions();
         let color = self.rarity_color(stack);
         let advanced = !nested && advanced;
-        let display = horizon_client::item_tooltip::tooltip_display(stack);
+        let display =
+            horizon_client::item_tooltip::tooltip_display(stack, self.items().get(&stack.item));
         let mut lines = Vec::new();
         // `getTooltipLines`: outside a creative tab, a hidden tooltip returns before
         // `addDetailsToTooltip`, with only `OP_NBT_WARNING` when it applies. A crossbow's
@@ -319,7 +320,11 @@ impl Game<'_> {
         }
         details.start("minecraft:fireworks", lines.len());
         // Fireworks / FireworkExplosion.addToTooltip.
-        for text in horizon_client::item_tooltip::firework_lines(stack, &translate) {
+        for text in horizon_client::item_tooltip::firework_lines(
+            stack,
+            self.items().get(&stack.item),
+            &translate,
+        ) {
             push(&mut lines, text, rgba(170, 170, 170, 255));
         }
         details.start("minecraft:potion_contents", lines.len());
@@ -642,7 +647,6 @@ impl Game<'_> {
             && mod_api::__private::listened(mod_api::HookId::ItemTooltip)
             && let Ok(stack) = stack.try_into_api()
         {
-            let display = mod_api::item::item_tooltip::TooltipDisplay::for_stack(&stack);
             let Ok(mut api_lines) = lines.try_into_api() else {
                 return lines;
             };
@@ -710,7 +714,8 @@ impl Game<'_> {
     pub(super) fn options_advanced_tooltips(&self) -> bool {
         self.settings.file.bool("advancedItemTooltips")
     }
-    /// `TooltipRenderUtil`: dark box with the purple border, first line spaced.
+    /// `GuiGraphicsExtractor.tooltip` of plain lines (`linesBeforeExtraSpace` 0): evenly spaced,
+    /// without the gap an item's tooltip has under its name.
     pub(super) fn draw_tooltip_lines<T: Clone + Into<horizon_client::text::Text>>(
         &self,
         batch: &mut HudBatch,
@@ -762,8 +767,7 @@ impl Game<'_> {
             .max(extra[0]);
         let text_h = match lines.len() {
             0 => 0.0,
-            1 => 8.0,
-            n => 8.0 + 2.0 + (n - 1) as f32 * 10.0,
+            n => n as f32 * 10.0 - 2.0,
         };
         let h = text_h + extra[1];
         let (w, h) = (w.ceil(), h.ceil());
@@ -809,9 +813,9 @@ impl Game<'_> {
         y: f32,
     ) {
         let mut ty = y;
-        for (i, (text, color)) in lines.iter().enumerate() {
+        for (text, color) in lines {
             batch.text_styled(atlas, text, x, ty, *color, true);
-            ty += if i == 0 { 12.0 } else { 10.0 };
+            ty += 10.0;
         }
     }
     /// `ClientBundleTooltip.extractSelectedItemTooltip`: the selected item's
@@ -954,7 +958,7 @@ impl Game<'_> {
     /// a bundle's contents do (`ClientBundleTooltip`).
     pub(super) fn tooltip_with_carried(&self, stack: &ItemStack) -> bool {
         self.carried.is_none()
-            || (horizon_client::item_tooltip::tooltip_display(stack)
+            || (horizon_client::item_tooltip::tooltip_display(stack, self.items().get(&stack.item))
                 .shows("minecraft:bundle_contents")
                 && horizon_client::bundle::Contents::of(self.items(), stack).is_some())
     }
@@ -989,7 +993,11 @@ impl Game<'_> {
             }
             let lines = self.hovered_slot_lines(&stack);
             if !lines.is_empty()
-                || horizon_client::item_tooltip::tooltip_display(&stack).name_visible(false)
+                || horizon_client::item_tooltip::tooltip_display(
+                    &stack,
+                    self.items().get(&stack.item),
+                )
+                .name_visible(false)
             {
                 self.draw_item_tooltip(batch, &stack, lines, cursor, true);
             }

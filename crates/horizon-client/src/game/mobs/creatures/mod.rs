@@ -60,7 +60,6 @@ use horizon_client::actions::Action;
 use horizon_client::{
     Result,
     arrows::EntityHit,
-    blocks::Fluid,
     collisions::{PowderSnowSubject, SceneCollisions},
     crafting::Recipes,
     graphics::EntityCullingMode,
@@ -543,6 +542,7 @@ impl Game<'_> {
             sleep_timer: self.sleep_timer,
             passenger: self.riding.is_some(),
             riding_vehicle: self.riding,
+            vehicle_attachment: p.vehicle_attachment(),
             vehicle: self.riding.and_then(|id| {
                 if let Some(b) = self.boats.iter().find(|b| b.id == id) {
                     // A boat's box: 1.375 wide and 0.5625 high around its position.
@@ -1041,12 +1041,12 @@ impl Game<'_> {
         let table = "minecraft:brush/armadillo";
         // `dropFromEntityInteractLootTable`: the armadillo is the target
         // entity and the brushing player the interacting entity.
-        let target = self.mob_loot_entity(&self.mobs[index]);
+        let target = self.death_loot_entity(super::commands::Target::Mob(id));
         let interacting = self.killer_loot_entity(None);
         let mut stacks = self.sequence_loot_entity_interact(
             table,
             tool.as_ref(),
-            Some(&target),
+            target.as_ref(),
             Some(&interacting),
         );
         let kind = super::native_hooks::mob_kind(&self.mobs[index]);

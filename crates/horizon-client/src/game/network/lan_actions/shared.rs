@@ -181,6 +181,13 @@ struct GuestFeedback {
     level_sounds: Vec<(String, [f64; 3], f32, f32, mod_api::SoundSource)>,
 }
 
+/// A dedicated command's active guest loan, which a function can renew.
+pub(super) struct CommandGuestTurn {
+    swap: GuestSwap,
+    outer: Dim,
+    conn: u32,
+    renewed: bool,
+}
 /// The game's own state while a guest's is swapped in (`enter_guest`), and
 /// the guest's records that live outside `Guest`.
 pub(super) struct GuestSwap {
@@ -192,6 +199,8 @@ pub(super) struct GuestSwap {
     player_save_projection: (
         Option<horizon_world::living_fall::ImpulseContext>,
         Option<bool>,
+        Option<horizon_client::lan::abilities::PlayerAbilities>,
+        Option<f32>,
     ),
     /// Whether the game's own warden spawn tracker was loaded (`sculk.tracker_loaded`).
     warden_loaded: bool,

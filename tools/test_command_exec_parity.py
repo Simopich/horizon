@@ -33,7 +33,12 @@ try:
     from . import fast_bins, lab, test_rust_parity as base
     from .integration_env import run_game
     from . import command_exec_corpus as corpus_module
-    from .command_exec_groups import mob_damage_protection, stand_soul_speed_slots, template_sources
+    from .command_exec_groups import (
+        dragon_damage_tags,
+        mob_damage_protection,
+        stand_soul_speed_slots,
+        template_sources,
+    )
     from . import seed_agent
     from .command_exec_groups import equipment_drop_attacker
 except ImportError:
@@ -44,7 +49,12 @@ except ImportError:
     import test_rust_parity as base
     from command_exec_groups import equipment_drop_attacker
     import command_exec_corpus as corpus_module
-    from command_exec_groups import mob_damage_protection, stand_soul_speed_slots, template_sources
+    from command_exec_groups import (
+        dragon_damage_tags,
+        mob_damage_protection,
+        stand_soul_speed_slots,
+        template_sources,
+    )
 
 SEED = 1
 
@@ -574,17 +584,34 @@ def main():
         advancements.update(contact_advancements())
 
     try:
-        from .command_exec_groups import enchantment_short_names, loot_command_context
+        from .command_exec_groups import (
+            arrow_effect_on_kill,
+            death_loot_entity_state,
+            enchantment_short_names,
+            loot_command_context,
+        )
         from .command_exec_groups.crossbow_effects import ENCHANTMENT, GROUP
     except ImportError:
-        from command_exec_groups import enchantment_short_names, loot_command_context
+        from command_exec_groups import (
+            arrow_effect_on_kill,
+            death_loot_entity_state,
+            enchantment_short_names,
+            loot_command_context,
+        )
         from command_exec_groups.crossbow_effects import ENCHANTMENT, GROUP
     loot_context_group = any(name == loot_command_context.GROUP for name, _ in groups)
     if loot_context_group:
         predicates.update(loot_command_context.PREDICATES)
         loot_tables.update(loot_command_context.LOOT_TABLES)
+    if any(name == death_loot_entity_state.GROUP for name, _ in groups):
+        loot_tables.update(death_loot_entity_state.LOOT_TABLES)
+    if any(name == arrow_effect_on_kill.GROUP for name, _ in groups):
+        advancements.update(arrow_effect_on_kill.ADVANCEMENTS)
 
     def install_world_fixtures(world, saved_folder):
+        if any(name == dragon_damage_tags.GROUP for name, _ in groups):
+            functions['dragon_test:ready'] = 'return 1\n'
+            dragon_damage_tags.install(world)
         if any(name == mob_damage_protection.GROUP for name, _ in groups):
             functions['mob_protection:ready'] = 'return 1\n'
             mob_damage_protection.install(world)

@@ -1271,6 +1271,7 @@ fn every_simulated_entity_family_takes_a_listeners_size() {
                 random: EntityRandom::own(horizon_client::random_source::entity()),
                 support: Default::default(),
                 size_answer: None,
+                last_move: None,
             });
             let item_vanilla = game.dropped.last().unwrap().vanilla_dims();
             game.native_item_sizes();
@@ -1283,6 +1284,7 @@ fn every_simulated_entity_family_takes_a_listeners_size() {
             // 2. Experience orb
             let orb_id = alloc();
             game.orbs.push(ExperienceOrb {
+                stuck: horizon_core::geometry::Vec3::ZERO,
                 attachment_lifetime: Default::default(),
                 rotation: [0.0, 0.0],
                 join: Default::default(),

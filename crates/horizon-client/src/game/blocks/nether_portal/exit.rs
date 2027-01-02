@@ -1,5 +1,11 @@
 // Portal planning, exit search/creation, arrival pose, client effect, and frame lighting.
 
+/// The lowest and highest section `PoiManager.getInChunk` reads: the level's own.
+fn poi_sections(shape: horizon_client::chunk::LevelShape) -> (i32, i32) {
+    let min = shape.min_section();
+    (min, min + shape.section_count() as i32 - 1)
+}
+
 impl Game<'_> {
     /// Open level `dim` (in place or parked), without opening or reading from save.
     pub(super) fn portal_side(&self, dim: Dim) -> Option<PortalSide<'_>> {
@@ -134,7 +140,7 @@ impl Game<'_> {
     }
     /// `ThrownEnderpearl.canTeleport`: out of the End into the Overworld a
     /// pearl goes only once its owner, a player on the server, saw the credits.
-    fn pearl_may_leave_the_end(&self, id: u32, plan: &Plan) -> bool {
+    pub(super) fn pearl_may_leave_the_end(&self, id: u32, plan: &Plan) -> bool {
         let pearl = self.creatures.projectiles.iter().find(|p| p.id == id);
         self.pearl_owner_may_leave_the_end(pearl.and_then(pearl_owner), plan)
     }
@@ -304,7 +310,7 @@ impl Game<'_> {
         let to_nether = plan.dim == Dim::Nether;
         let radius = if to_nether { 16 } else { 128 };
         let portals = self.portal_blocks_in(side, plan.approximate, radius, include_saved)?;
-        let (min_section, max_section) = if to_nether { (0, 15) } else { (-4, 19) };
+        let (min_section, max_section) = poi_sections(side.world.shape);
         let never = |&(x, z): &(i32, i32)| self.streaming.never_ready(&self.world, x, z);
         let never_loaded = |&(x, z): &(i32, i32)| self.streaming.never_loaded(&self.world, x, z);
         let unloaded = |chunk: &(i32, i32)| !side.world.chunks.contains_key(chunk);
@@ -545,7 +551,7 @@ impl Game<'_> {
     pub(super) fn arrival_centre(&self, plan: &Plan) -> Vec3 {
         let to_nether = plan.dim == Dim::Nether;
         let portals = self.portal_blocks(plan.approximate, if to_nether { 16 } else { 128 });
-        let (min_section, max_section) = if to_nether { (0, 15) } else { (-4, 19) };
+        let (min_section, max_section) = poi_sections(self.world.shape);
         let border = self.border_bounds();
         let found = closest_portal(
             &portals,

@@ -337,7 +337,7 @@ impl FluidInteractionWorld for EntityFluidWorld<'_> {
                     0.0023333333333333335
                 }
             }
-            _ => 0.0,
+            fluid => fluid.mod_flow_scale(),
         })
     }
 }
@@ -520,6 +520,7 @@ mod tests {
             stuck: Vec3::ZERO,
             was_touching_water: false,
             size_answer: None,
+            last_move: None,
         };
         let mut still = item.clone();
         assert!(still.tick(
@@ -605,6 +606,7 @@ mod tests {
         }
         let at = Vec3::new(20.5, 4.0, 20.5);
         let orb = ExperienceOrb {
+            stuck: horizon_core::geometry::Vec3::ZERO,
             attachment_lifetime: Default::default(),
             fall_distance: 0.0,
             rotation: [0.0, 0.0],
@@ -712,6 +714,7 @@ mod tests {
         }
         let at = Vec3::new(20.5, 4.6, 20.5);
         let mut orb = ExperienceOrb {
+            stuck: horizon_core::geometry::Vec3::ZERO,
             attachment_lifetime: Default::default(),
             fall_distance: 0.0,
             rotation: [0.0, 0.0],

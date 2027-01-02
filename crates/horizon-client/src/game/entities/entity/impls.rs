@@ -291,7 +291,7 @@ impl Entity for ExperienceOrb {
         load_orb,
         load_orb_transferred
     );
-    stored_motion!(fall_distance);
+    stored_motion!(fall_distance, stuck);
     fn portal_size(&self) -> Option<(f32, f32)> {
         let [w, h, _] = self.dims();
         Some((w, h))
@@ -911,6 +911,16 @@ impl Entity for Projectile {
                     | K::BreezeWindCharge
             );
         selectable.then_some(Target::Projectile(self.id))
+    }
+    /// `Entity.thunderHit` destroys a shulker bullet through its `hurtServer`;
+    /// other projectiles refuse lightning damage and remain untouched.
+    fn thunder_hit(&self) -> ThunderHit {
+        matches!(
+            self.kind,
+            horizon_client::projectiles::ProjectileKind::ShulkerBullet { .. }
+        )
+        .then_some(ThunderHit::Projectile)
+        .unwrap_or(ThunderHit::Untouched)
     }
     /// `AbstractArrow.push` does nothing in the ground; a wind charge's motion
     /// stays 0.

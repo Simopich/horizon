@@ -81,6 +81,9 @@ impl Game<'_> {
             level_events: Vec::new(),
             portals: Default::default(),
             gateways: Default::default(),
+            sensing_sections: Default::default(),
+            dripleaf_sections: Default::default(),
+            gateway_sections: Default::default(),
             falling: Default::default(),
             paintings: Default::default(),
             item_frames: Default::default(),
@@ -101,7 +104,7 @@ impl Game<'_> {
             tnts: Default::default(),
             tick_restarts: Default::default(),
             general: Default::default(),
-            hoppers: Default::default(),
+            block_activity: Default::default(),
             mobs: Default::default(),
             knot_ids: HashMap::new(),
             knots: Default::default(),
@@ -110,12 +113,7 @@ impl Game<'_> {
             orbs: Default::default(),
             orb_grid: Default::default(),
             persist: Default::default(),
-            lectern_pulses: Vec::new(),
-            lid_openers: HashMap::new(),
-            lan_events: Vec::new(),
-            lan_block_events: Vec::new(),
-            lan_entity_events: Vec::new(),
-            lan_critical_hits: Vec::new(),
+            outbox: Default::default(),
             lan_states: Default::default(),
             mob_players: Default::default(),
             anims: Default::default(),
@@ -369,6 +367,15 @@ impl Game<'_> {
         swap(&mut self.level_events, &mut p.level_events);
         swap(&mut self.portals.level, &mut p.portals);
         swap(&mut self.end.travel, &mut p.gateways);
+        swap(
+            &mut self.tick_scratch.sensing_sections,
+            &mut p.sensing_sections,
+        );
+        swap(
+            &mut self.tick_scratch.dripleaf_sections,
+            &mut p.dripleaf_sections,
+        );
+        swap(&mut self.end.gateway_sections, &mut p.gateway_sections);
         swap(&mut self.falling, &mut p.falling);
         swap(&mut self.paintings, &mut p.paintings);
         swap(&mut self.item_frames, &mut p.item_frames);
@@ -388,7 +395,7 @@ impl Game<'_> {
         swap(&mut self.ominous_spawners, &mut p.ominous_spawners);
         swap(&mut self.tnts, &mut p.tnts);
         swap(&mut self.ordered.restarts, &mut p.tick_restarts);
-        swap(&mut self.hoppers, &mut p.hoppers);
+        swap(&mut self.block_activity, &mut p.block_activity);
         swap(&mut self.mobs, &mut p.mobs);
         swap(&mut self.knot_ids, &mut p.knot_ids);
         swap(&mut self.resident_entities.knots, &mut p.knots);
@@ -398,12 +405,7 @@ impl Game<'_> {
         swap(&mut self.orbs, &mut p.orbs);
         swap(&mut self.orb_grid, &mut p.orb_grid);
         swap(&mut self.persist, &mut p.persist);
-        swap(&mut self.lectern_pulses, &mut p.lectern_pulses);
-        swap(&mut self.lid_openers, &mut p.lid_openers);
-        swap(&mut self.lan_events, &mut p.lan_events);
-        swap(&mut self.lan_block_events, &mut p.lan_block_events);
-        swap(&mut self.lan_entity_events, &mut p.lan_entity_events);
-        swap(&mut self.lan_critical_hits, &mut p.lan_critical_hits);
+        swap(&mut self.level_outbox, &mut p.outbox);
         let (a, b) = (&mut self.be_anims, &mut p.anims);
         swap(&mut a.chests, &mut b.chests);
         swap(&mut a.books, &mut b.books);

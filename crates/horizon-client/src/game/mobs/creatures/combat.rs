@@ -529,6 +529,8 @@ impl Game<'_> {
         attack.direct = self.combat.attack().direct;
         attack.position = from;
         attack.projectile_weapon = self.combat.attack().projectile_weapon.clone();
+        attack.projectile_weapon_item = self.combat.attack().projectile_weapon_item.clone();
+        attack.projectile_motion = self.combat.attack().projectile_motion;
         if let Some(a) = attacker.or(owner) {
             self.note_attacker(damage_type, a);
         }
@@ -591,10 +593,9 @@ impl Game<'_> {
             // LivingEntity.hurtServer's dealDefaultKnockback: not inside the
             // hurt cooldown (a stronger hit there only adds its difference).
             if o.knockback {
-                // No source position: a random direction.
-                let (xd, zd) = from.map_or((0.0, 0.0), |from| {
-                    (from[0] - player.position.x, from[2] - player.position.z)
-                });
+                // Neither a projectile nor a source position: a random direction.
+                let [xd, zd] =
+                    attack.knockback_from(damage_type, [player.position.x, player.position.z]);
                 // dealDefaultKnockback's `indicateDamage`, unless blocked.
                 if o.blocked <= 0.0 {
                     player.health.indicate_damage(xd, zd, player.yaw);
@@ -670,7 +671,8 @@ impl Game<'_> {
                     source,
                     original: amount,
                     actual: outcome.dealt,
-                    blocked: outcome.blocked > 0.0,
+                    // A blocked snowball stops 0 damage.
+                    blocked: outcome.blocked > 0.0 || outcome.fully_blocked,
                 },
                 // The player's effects at the hurt, before any the hit
                 // applies afterwards (a shulker bullet's levitation): the
@@ -754,34 +756,13 @@ impl Game<'_> {
         self.give_player_effect("minecraft:wither", 40, 0);
     }
     pub(in crate::game) fn hurt_player_by(&mut self, damage_type: &str, amount: f32) {
-        self.hurt_player_caused_by(damage_type, amount, None);
-    }
-    /// [`Self::hurt_player_by`] with the living non-player that caused the damage
-    /// (`DamageSource.getEntity`), when there is one: the difficulty then scales it
-    /// (`DamageSource.scalesWithDifficulty`).
-    pub(in crate::game) fn hurt_player_caused_by(
-        &mut self,
-        damage_type: &str,
-        amount: f32,
-        cause: Option<u32>,
-    ) {
         let attack = self.current_attack();
         let events_before = self.player.as_ref().map_or(0, |p| p.events.len());
         let source = self.health_resources.damage.id(damage_type);
         if self.player.is_some()
             && let Some(id) = source
         {
-            let causing = cause.map_or(0, |id| id as i32);
-            let _ = self.hurt_player_equipment(
-                id,
-                amount,
-                None,
-                cause.is_some(),
-                causing,
-                false,
-                &attack,
-                None,
-            );
+            let _ = self.hurt_player_equipment(id, amount, None, false, 0, false, &attack, None);
         }
         let recorded = self
             .player
